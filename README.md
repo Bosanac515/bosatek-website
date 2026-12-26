@@ -1,28 +1,22 @@
 # bosatek.com
 
-Official website for **BosaTek** — done-for-you web design and digital setup for local businesses.
+Website for BosaTek: websites, donation pages and security checks for small businesses and nonprofits. Live at [bosatek.com](https://bosatek.com).
 
-Live at [bosatek.com](https://bosatek.com) · GitHub: [Bosanac515](https://github.com/Bosanac515)
-
-## What's in this repo
-
-| File | Purpose |
+| File | What it is |
 |---|---|
-| `index.html` | Single-page website — all HTML, CSS, and JS in one file |
-| `assets/logo.svg` | Optimized BosaTek logo mark (4.8KB) |
-| `assets/logo-original.svg` | Original master logo file |
-| `CNAME` | GitHub Pages custom domain config |
-| `sitemap.xml` | Search engine sitemap |
-| `robots.txt` | Crawler instructions |
+| `index.html`, `style.css`, `main.js` | The page, its look, and the forms |
+| `scene.js` | The 3D shop that gets built as you scroll. All drawn in code, no model files |
+| `three.js` | [three.js](https://threejs.org) 0.187.0 (MIT), bundled down to what `scene.js` uses |
+| `stills/` | Pictures shown when a phone can't run 3D or has data saver on |
+| `shots/` | Screenshots of client sites |
+| `fonts/` | Archivo (Open Font License) |
+| `analytics.js` | Google Analytics 4 setup |
+| `assets/` | Logo and the image shown when the link is shared |
 
-## Tech
+Plain HTML, CSS and JavaScript with no build step, on GitHub Pages behind Cloudflare. The contact form goes to Formspree.
 
-- Plain HTML/CSS/JS — no frameworks, no build tools
-- Hosted on GitHub Pages (free)
-- DNS/CDN/SSL via Cloudflare (free)
-- Contact form via Formspree
-- Analytics via Google Analytics 4
+To run it locally: `python -m http.server`, then open http://localhost:8000. Opening `index.html` directly won't load the 3D.
 
-## Contact
+A new outside script, font or image host has to be added to the Content-Security-Policy line at the top of `index.html`, or browsers will block it.
 
-hello@bosatek.com · (515) 468-2767
+Contact: hello@bosatek.com or (515) 468-2767
