@@ -6,15 +6,16 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = t => t * t * (3 - 2 * t);
 const part = (t, from, to) => clamp((t - from) / (to - from));
 const pop = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2; // slight overshoot
-const SLOW = 34; // ms per frame before quality drops
+const SLOW = 24; // ms per frame before resolution drops
 
 export async function start() {
   const canvas = document.getElementById('gl');
-  const gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
+  const gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
   await document.fonts.load('800 64px Archivo').catch(() => {});
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
   gl.shadowMap.enabled = true;
   gl.shadowMap.type = T.PCFShadowMap;
+  gl.shadowMap.autoUpdate = false;
 
   const world = new T.Scene();
   const cam = new T.PerspectiveCamera(26, 1, 1, 200);
@@ -91,7 +92,7 @@ export async function start() {
 
   // awning: rolls out from the wall
   const awn = new T.Group(); awn.position.set(0, 2.72, 2.3); shop.add(awn);
-  const N = 10, sw = 5.6 / N;
+  const N = 10, sw = 5.6 / N, awnParts = [];
   for (let i = 0; i < N; i++) {
     const m = i % 2 ? M.white : M.pink, x = -2.8 + sw * (i + .5);
     const s = new T.Mesh(new T.BoxGeometry(sw, .05, 1.25).translate(0, 0, .625), m);
@@ -99,7 +100,7 @@ export async function start() {
     const c = new T.Mesh(new T.CylinderGeometry(sw / 2, sw / 2, .05, 14, 1, false, 0, Math.PI), m);
     c.rotation.set(Math.PI / 2, -Math.PI / 2, 0); c.position.set(x, -.52, 1.15);
     s.castShadow = c.castShadow = true; s.receiveShadow = true;
-    awn.add(s, c);
+    awn.add(s, c); awnParts.push(s, c);
   }
   const awnEdge = [-2.8, 2.8].flatMap(x => [[x, 2.72, 2.3, x, 2.2, 3.45]]);
   segs.push(...awnEdge, [-2.8, 2.72, 2.3, 2.8, 2.72, 2.3], [-2.8, 2.2, 3.45, 2.8, 2.2, 3.45]);
@@ -113,6 +114,21 @@ export async function start() {
   }
   add(new T.CylinderGeometry(.06, .08, 3, 8).translate(0, 1.5, 0), M.dark, 3.6, 0, 4.4, .74, { line: false });
   add(new T.SphereGeometry(.26, 16, 12).translate(0, .2, 0), M.bulb, 3.6, 2.95, 4.4, .8, { line: false });
+
+  // Once built, the shop is drawn as 4 merged meshes instead of 80 separate ones.
+  const paintAll = new T.MeshLambertMaterial({ vertexColors: true });
+  function merge(list, m) { // m: a material, or paintAll to bake each piece's colour into the mesh
+    const geos = list.map(o => {
+      o.updateWorldMatrix(true, false);
+      const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld), n = g.attributes.position.count;
+      if (m === paintAll) { const c = o.material.color, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new T.BufferAttribute(a, 3)); }
+      return g;
+    });
+    const o = new T.Mesh(T.mergeGeometries(geos), m); o.castShadow = o.receiveShadow = true; return o;
+  }
+  const lights = [M.glass, M.bulb, M.sign], solids = pieces.map(p => p.o);
+  const built = new T.Group(); world.add(built);
+  built.add(merge([...solids.filter(o => !lights.includes(o.material)), ...awnParts], paintAll), ...lights.map(m => merge(solids.filter(o => o.material === m), m)));
 
   // blueprint dimension lines
   const dim = (a, b, n) => {
@@ -241,7 +257,7 @@ export async function start() {
   const people = [0xf37a22, 0x1b4b9b, 0xc2185f, 0xffc46b, 0x3f8f7a, 0x7a4fa3].map((c, i) => {
     const g = new T.Group(), b = new T.Mesh(new T.CapsuleGeometry(.24, .55, 4, 12).translate(0, .52, 0), mat(c));
     const h = new T.Mesh(new T.SphereGeometry(.23, 16, 12).translate(0, 1.28, 0), mat([0xf2c7a5, 0x9a6544, 0xd9a07a][i % 3]));
-    b.castShadow = h.castShadow = true; g.add(b, h); world.add(g); return g;
+    g.add(merge([b, h], paintAll)); world.add(g); return g;
   });
   const spots = [[.55, 3.4], [.2, 4.25], [.9, 5], [2.2, 4.2], [-1.6, 4.1], [-2.3, 4.9]];
 
@@ -274,7 +290,7 @@ export async function start() {
   const story = document.getElementById('story'), heroBox = document.querySelector('.hero>div');
   const [, day, scanSky, dusk] = document.querySelectorAll('.sky');
   const wide = matchMedia('(min-width:900px),(orientation:landscape) and (min-width:640px)'); // same rule as style.css
-  let W, H, box0, tops, dpr = Math.min(devicePixelRatio, 2);
+  let W, H, box0, tops, dpr = Math.min(devicePixelRatio, innerWidth < 900 ? 1.5 : 2);
   function measure() {
     W = canvas.clientWidth; H = canvas.clientHeight;
     const phoneLayout = !wide.matches, storyTop = story.offsetTop, vh = innerHeight - storyTop; // the header covers the top strip
@@ -289,24 +305,27 @@ export async function start() {
   }
 
   // ---------- one frame ----------
-  let label = 'Your business', booked, paid, intro = 0;
+  let label = 'Your business', booked, paid, intro = 0, running = false, frame = 0;
   const goal = Array(7).fill(0), now = Array(7).fill(0);
   function readScroll() {
     const y = scrollY, vh = innerHeight;
     tops.forEach(([top, h], i) => { goal[i + 1] = clamp((y + .65 * vh - top) / (h * .6)); });
     if (calm.matches) for (let i = 1; i < 7; i++) goal[i] = goal[i] > .12 ? 1 : 0; // finished pictures, no movement
-    for (const s of sheets) s.style.opacity = wide.matches ? 1 : clamp((s.getBoundingClientRect().bottom - .3 * vh) / (.3 * vh));
+    const low = sheets.map(s => s.getBoundingClientRect().bottom); // read all first, then write
+    sheets.forEach((s, i) => { const v = wide.matches ? 1 : Math.round(clamp((low[i] - .3 * vh) / (.3 * vh)) * 50) / 50; if (s._v !== v) s.style.opacity = s._v = v; });
   }
+  const fade = (el, v) => { v = Math.round(v * 100) / 100; if (el._v !== v) { el.style.opacity = el._v = v; el.style.visibility = v ? 'visible' : 'hidden'; } };
   function pose() {
     const [, t1, t2, t3, t4, t5, t6] = now;
-    day.style.opacity = smooth(part(t1, 0, .5)); scanSky.style.opacity = smooth(part(t5, 0, .3)); dusk.style.opacity = smooth(part(t6, 0, .5));
+    fade(day, smooth(part(t1, 0, .5))); fade(scanSky, smooth(part(t5, 0, .3))); fade(dusk, smooth(part(t6, 0, .5)));
 
     lineGeo.setDrawRange(0, Math.floor(segs.length * intro) * 2);
     ink.opacity = Math.max(1 - part(t1, .35, .9), part(t5, .05, .3) * (1 - part(t6, 0, .25)) * .85);
     lines.visible = ink.opacity > .01;
 
-    for (const { o, at } of pieces) { const k = pop(part(t1, at * .85, at * .85 + .22)); o.visible = k > .002; o.scale.y = Math.max(k, .002); }
-    const roll = smooth(part(t1, .74, 1)); awn.visible = roll > 0; awn.scale.set(1, 1, Math.max(roll, .01));
+    const done = t1 > .999; built.visible = done;
+    for (const { o, at } of pieces) { if (done) { o.visible = false; continue; } const k = pop(part(t1, at * .85, at * .85 + .22)); o.visible = k > .002; o.scale.y = Math.max(k, .002); }
+    const roll = smooth(part(t1, .74, 1)); awn.visible = roll > 0 && !done; awn.scale.set(1, 1, Math.max(roll, .01));
     signText.visible = intro > .75;
 
     const spread = smooth(part(t2, 0, .45)); town.visible = spread > 0;
@@ -360,27 +379,34 @@ export async function start() {
     cam.setViewOffset(W, H, (.5 - cx) * W, (.5 - cy) * H, W, H);
     const reach = lerp(8.5, 24, clamp((v.r - 5.3) / 7)), sc = sun.shadow.camera;
     sc.left = sc.bottom = -reach; sc.right = sc.top = reach; sc.near = .5; sc.far = 60; sc.updateProjectionMatrix();
+    gl.shadowMap.needsUpdate = ++frame % 2 === 0 || !running; // shadows at half rate, and once more when it settles
     gl.render(world, cam);
   }
 
   // Only draws while something is changing, so the page costs nothing when you stop scrolling.
-  let running = false, last = 0, slowFrames = 0;
+  let last = 0, slowFrames = 0;
   function tick(ms) {
     const gap = ms - last, dt = Math.min(.05, gap / 1000 || .016); last = ms;
-    if (gap > SLOW && gap < 400) { if (++slowFrames === 25 && dpr > 1) { dpr = 1; measure(); } } else slowFrames = Math.max(0, slowFrames - 1);
+    if (gap > SLOW && gap < 400) { if (++slowFrames === 8 && dpr > 1) { dpr = Math.max(1, dpr - .25); slowFrames = 0; measure(); } } else slowFrames = Math.max(0, slowFrames - 1);
     readScroll();
     let moving = intro < 1;
     intro = calm.matches ? 1 : Math.min(1, intro + dt / 1.8);
     for (let i = 1; i < 7; i++) {
       const d = goal[i] - now[i];
-      if (calm.matches || Math.abs(d) < .0008) now[i] = goal[i]; else { now[i] += d * (1 - Math.exp(-dt * 7)); moving = true; }
+      if (calm.matches || Math.abs(d) < .0008) now[i] = goal[i]; else { now[i] += d * (1 - Math.exp(-dt * 16)); moving = true; }
     }
+    running = moving;
     if (story.getBoundingClientRect().bottom > 0) pose();
-    running = moving; if (moving) requestAnimationFrame(tick);
+    if (moving) requestAnimationFrame(tick);
   }
   const wake = () => { if (!running) { running = true; last = performance.now(); requestAnimationFrame(tick); } };
   const resize = () => { measure(); wake(); };
   measure();
+  // Draw everything once off screen, so no step stutters the first time it appears.
+  signText.redraw(label); phoneScreen.redraw(label, false); rScreen.redraw(false); receipt.redraw(label);
+  const hidden = []; world.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  await gl.compileAsync(world, cam); world.traverse(o => { o.frustumCulled = false; }); gl.shadowMap.needsUpdate = true; gl.render(world, cam);
+  for (const o of hidden) o.visible = false; pose();
   addEventListener('scroll', wake, { passive: true });
   new ResizeObserver(resize).observe(canvas);
   calm.addEventListener('change', wake);
