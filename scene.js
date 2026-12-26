@@ -387,7 +387,7 @@ export async function start() {
   let last = 0, slowFrames = 0;
   function tick(ms) {
     const gap = ms - last, dt = Math.min(.05, gap / 1000 || .016); last = ms;
-    if (gap > SLOW && gap < 400) { if (++slowFrames === 8 && dpr > 1) { dpr = Math.max(1, dpr - .25); slowFrames = 0; measure(); } } else slowFrames = Math.max(0, slowFrames - 1);
+    if (gap > SLOW && gap < 400) { if (++slowFrames === 8 && dpr > .75) { dpr = Math.max(.75, dpr - .25); slowFrames = 0; measure(); } } else slowFrames = Math.max(0, slowFrames - 1);
     readScroll();
     let moving = intro < 1;
     intro = calm.matches ? 1 : Math.min(1, intro + dt / 1.8);
