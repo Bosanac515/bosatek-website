@@ -19,6 +19,9 @@
 /scene.js
   Cache-Control: private, no-cache
 
+/three.js
+  Cache-Control: private, no-cache
+
 /analytics.js
   Cache-Control: private, no-cache
 
