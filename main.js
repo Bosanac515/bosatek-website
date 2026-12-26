@@ -51,7 +51,7 @@ if (name) {
   }
 
   if (navigator.connection?.saveData) useStills();
-  else import('./scene.js')
+  else import('./scene.js?2')
     .then(async m => { scene = await m.start(); setName(); })
     .catch(err => { console.warn('3D unavailable, using still pictures', err); useStills(); });
 }

@@ -216,20 +216,20 @@ export async function start() {
   const phoneScreen = board(520, 1040, (x, w, h, n, booked) => {
     tile(x, 0, 0, w, h, 52, '#fff'); tile(x, 0, 0, w, 210, 52, '#1b4b9b'); x.fillRect(0, 100, w, 110);
     say(x, n, 58, 40, 120, { max: w - 80, color: '#fff' });
-    say(x, 'Pick a time', 52, 40, 285);
-    ['Mon', 'Tue', 'Wed'].forEach((d, i) => say(x, d, 38, 112 + i * 148, 365, { align: 'center', weight: 600 }));
+    say(x, 'Pick a time', 58, 40, 282);
+    ['Mon', 'Tue', 'Wed'].forEach((d, i) => say(x, d, 44, 112 + i * 148, 363, { align: 'center', weight: 700 }));
     ['10:00', '1:00', '2:00', '3:30'].forEach((t, r) => [0, 1, 2].forEach(c => {
       const on = booked && r === 2 && c === 1;
       tile(x, 46 + c * 148, 405 + r * 98, 132, 80, 10, on ? '#c2185f' : '#e8f1fb');
-      say(x, t, 36, 112 + c * 148, 447 + r * 98, { align: 'center', weight: 700, color: on ? '#fff' : '#0c2350' });
+      say(x, t, 44, 112 + c * 148, 447 + r * 98, { align: 'center', weight: 700, color: on ? '#fff' : '#0c2350' });
     }));
     tile(x, 40, 850, w - 80, 120, 14, booked ? '#c2185f' : '#b9cdea');
-    say(x, booked ? 'Booked, Tue 2:00' : 'Book', 46, w / 2, 912, { align: 'center', color: '#fff' });
+    say(x, booked ? 'Booked, Tue 2:00' : 'Book', 52, w / 2, 912, { align: 'center', color: '#fff', max: w - 110 });
   }, 2.36, 4.94);
   phoneScreen.position.set(0, 2.6, .15); phone.add(phoneScreen);
   const bubble = board(640, 260, (x, w, h) => {
     tile(x, 6, 6, w - 12, 196, 46, '#ffffff'); x.beginPath(); x.moveTo(90, 190); x.lineTo(80, 254); x.lineTo(170, 190); x.fill();
-    say(x, 'Got room Tuesday?', 62, w / 2, 108, { align: 'center', max: w - 70 });
+    say(x, 'Got room Tuesday?', 72, w / 2, 108, { align: 'center', max: w - 50 });
   }, 2.9, 1.18);
   bubble.redraw(); bubble.position.set(1.7, 5.5, .5); phone.add(bubble);
 
@@ -291,10 +291,14 @@ export async function start() {
   const [, day, scanSky, dusk] = document.querySelectorAll('.sky');
   const wide = matchMedia('(min-width:900px),(orientation:landscape) and (min-width:640px)'); // same rule as style.css
   let W, H, box0, tops, dpr = Math.min(devicePixelRatio, innerWidth < 900 ? 1.5 : 2);
+  // Moving frames stay light. Once things settle, one frame is drawn at up to twice that, so words are crisp.
+  let drawn, stale = true, rest;
+  const draws = ratio => { drawn = ratio; gl.setPixelRatio(ratio); gl.setSize(W, H, false); };
+  function sharpen() { const full = Math.min(devicePixelRatio, dpr * 2); if (full > drawn) { draws(full); pose(); } }
   function measure() {
     W = canvas.clientWidth; H = canvas.clientHeight;
     const phoneLayout = !wide.matches, storyTop = story.offsetTop, vh = innerHeight - storyTop; // the header covers the top strip
-    gl.setPixelRatio(dpr); gl.setSize(W, H, false); cam.aspect = W / H;
+    draws(dpr); cam.aspect = W / H; stale = true;
     tops = steps.map(s => [storyTop + s.offsetTop, s.offsetHeight]);
     const heroEnd = (heroBox.offsetTop + heroBox.offsetHeight + 14) / H, foot = vh / H;
     const sheetTop = (vh - Math.max(...sheets.map(s => s.offsetHeight)) - 14) / H, head = 6 / H;
@@ -389,15 +393,16 @@ export async function start() {
     const gap = ms - last, dt = Math.min(.05, gap / 1000 || .016); last = ms;
     if (gap > SLOW && gap < 400) { if (++slowFrames === 8 && dpr > .75) { dpr = Math.max(.75, dpr - .25); slowFrames = 0; measure(); } } else slowFrames = Math.max(0, slowFrames - 1);
     readScroll();
-    let moving = intro < 1;
+    let moving = intro < 1; stale ||= moving;
     intro = calm.matches ? 1 : Math.min(1, intro + dt / 1.8);
     for (let i = 1; i < 7; i++) {
-      const d = goal[i] - now[i];
+      const d = goal[i] - now[i]; stale ||= d !== 0;
       if (calm.matches || Math.abs(d) < .0008) now[i] = goal[i]; else { now[i] += d * (1 - Math.exp(-dt * 16)); moving = true; }
     }
     running = moving;
-    if (story.getBoundingClientRect().bottom > 0) pose();
-    if (moving) requestAnimationFrame(tick);
+    clearTimeout(rest);
+    if (stale && story.getBoundingClientRect().bottom > 0) { if (moving && drawn > dpr) draws(dpr); pose(); stale = false; }
+    if (moving) requestAnimationFrame(tick); else if (!stale) rest = setTimeout(sharpen, 120);
   }
   const wake = () => { if (!running) { running = true; last = performance.now(); requestAnimationFrame(tick); } };
   const resize = () => { measure(); wake(); };
@@ -410,9 +415,10 @@ export async function start() {
   addEventListener('scroll', wake, { passive: true });
   new ResizeObserver(resize).observe(canvas);
   calm.addEventListener('change', wake);
-  canvas.addEventListener('webglcontextrestored', wake);
+  document.addEventListener('visibilitychange', () => { stale = true; wake(); }); // some phones drop the picture while you're in another app
+  canvas.addEventListener('webglcontextrestored', () => { stale = true; wake(); });
 
   return {
-    setName(n) { label = n; signText.redraw(n); phoneScreen.redraw(n, booked); receipt.redraw(n); wake(); },
+    setName(n) { label = n; signText.redraw(n); phoneScreen.redraw(n, booked); receipt.redraw(n); stale = true; wake(); },
   };
 }
