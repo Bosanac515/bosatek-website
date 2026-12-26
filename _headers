@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://www.googletagmanager.com https://static.cloudflareinsights.com; style-src 'self'; font-src 'self'; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' https://formspree.io https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://cloudflareinsights.com; form-action https://formspree.io; base-uri 'none'; object-src 'none'; frame-ancestors 'none'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
@@ -10,4 +10,7 @@
   Cache-Control: public, max-age=31536000, immutable
 
 https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://mta-sts.bosatek.com/*
   X-Robots-Tag: noindex
